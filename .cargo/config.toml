@@ -1,0 +1,12 @@
+# Build fix for this machine.
+#
+# The MinGW-w64 8.1.0 in C:\mingw64 (which rustc picks up from PATH) imports
+# WaitOnAddress / WakeByAddressAll / WakeByAddressSingle from KERNEL32.dll.
+# This Windows build does not export those three from kernel32.dll (they live
+# in KernelBase.dll), so every binary linked that way dies at startup with
+# 0xc0000139 STATUS_ENTRYPOINT_NOT_FOUND.
+#
+# Using the linker that ships with the Rust toolchain avoids C:\mingw64 and its
+# import libraries entirely.
+[target.x86_64-pc-windows-gnu]
+linker = "C:/Users/athar/.rustup/toolchains/stable-x86_64-pc-windows-gnu/lib/rustlib/x86_64-pc-windows-gnu/bin/self-contained/ld.exe"

@@ -1,40 +1,35 @@
 # Image Compressor CLI
 
-A command-line tool for compressing and resizing images in bulk. This tool can process entire directories, including nested folders, and maintains the original folder structure in the output.
+A command-line tool for compressing and resizing images in bulk. Point it at a folder and it walks every subfolder, writes compressed copies into an output folder, and preserves the original directory structure.
 
 ## Features
 
-- Compress and resize various image formats including JPEG, PNG, GIF, WebP, TIFF, TGA, BMP, ICO, and HDR
-- Process entire directories, including nested folders
-- Maintain original folder structure in the output
-- Adjustable compression quality for JPEG images
-- Automatic format detection and preservation
-- Parallel processing for improved performance
-- Progress bar to show compression status
-- Configurable maximum image dimension
-- Lossless compression for PNG files using oxipng
+- Recurses through nested folders; the output mirrors the input layout
+- Processes several images at a time across CPU cores
+- Caps the longest side of each image at a configurable maximum
+- Re-encodes JPEG at a configurable quality
+- Optimizes PNG losslessly with oxipng
+- Progress bar with elapsed time and ETA
+- Supported formats: JPEG, PNG, GIF, WebP, TIFF, TGA, BMP, ICO, HDR
 
-## Installation
+## Requirements
 
-### Prerequisites
+- Rust — install from <https://rustup.rs>
 
-- Rust programming language (https://www.rust-lang.org/tools/install)
+## Build
 
-### Building from source
+```
+git clone https://github.com/groot34/reducer.git
+cd reducer
+cargo build --release
+```
 
-1. Clone the repository:
+The executable is written to `target/release/image_compressor_cli` (`.exe` on Windows).
 
-   ```
-   git clone https://github.com/starc007/Image-compression.git
-   cd Image-compression
-   ```
-
-2. Build the project:
-   ```
-   cargo build --release
-   ```
-
-The executable will be created in the `target/release` directory.
+> **Note for Windows GNU builds.** The committed `.cargo/config.toml` pins the
+> linker to the one bundled with the Rust toolchain, to work around a quirk of
+> the machine this was built on. If your toolchain lives elsewhere, edit that
+> path — or delete the file and build with a MinGW-w64 / MSVC toolchain instead.
 
 ## Usage
 
@@ -42,59 +37,56 @@ The executable will be created in the `target/release` directory.
 image_compressor_cli [OPTIONS]
 ```
 
-### Options:
+### Options
 
-- `--input <INPUT>`: Input directory path [default: .]
-- `--output <OUTPUT>`: Output directory path [default: compressed_images]
-- `--quality <QUALITY>`: Compression quality (0-100) [default: 85]
-- `--max-dimension <MAX_DIMENSION>`: Maximum image dimension [default: 1920]
+| Option | Default | Description |
+| --- | --- | --- |
+| `-i`, `--input <PATH>` | `.` | Folder to scan, including all subfolders |
+| `-o`, `--output <PATH>` | `compressed_images` | Folder to write results to; created if missing |
+| `-q`, `--quality <0-100>` | `85` | JPEG quality. No effect on other formats |
+| `--max-dimension <PIXELS>` | `1280` | Maximum length of the longest side |
+| `-h`, `--help` | | Print help |
+| `-V`, `--version` | | Print version |
 
-### Example:
+### Examples
+
+Compress a folder, overriding both the quality and the size cap:
+
+```powershell
+.\target\release\image_compressor_cli.exe --input "C:\Users\me\Pictures" --output "C:\Users\me\Pictures-compressed" --quality 80 --max-dimension 1920
+```
+
+Every supported image under `Pictures`, nested folders included, is written to `Pictures-compressed` with the same subfolder layout.
+
+With no options at all, the current folder is compressed into `compressed_images`:
 
 ```
-./target/release/image_compressor_cli --input /path/to/input/folder --output /path/to/output/folder --quality 85 --max-dimension 1920
+image_compressor_cli
 ```
-
-This command will compress all supported images in the input folder and its subfolders, saving the compressed images to the output folder while maintaining the original folder structure.
 
 ## How it works
 
-1. The tool scans the input directory and all its subdirectories for supported image formats.
-2. Each image is resized if its dimensions exceed the maximum allowed (currently set to 1280 pixels for the longest side).
-3. JPEG images are compressed using the specified quality setting.
-4. PNG images are optimized using oxipng for lossless compression.
-5. Other formats are resized (if necessary) and saved with their original format.
-6. The compressed images are saved in the output directory, maintaining the original folder structure.
-7. The tool uses parallel processing to compress multiple images simultaneously, improving performance on multi-core systems.
-
-## Supported Formats
-
-- JPEG (.jpg, .jpeg)
-- PNG (.png)
-- GIF (.gif)
-- WebP (.webp)
-- TIFF (.tiff)
-- TGA (.tga)
-- BMP (.bmp)
-- ICO (.ico)
-- HDR (.hdr)
+1. `--input` is walked recursively and files with a supported image extension are collected.
+2. The collected files are compressed concurrently by a pool of worker threads.
+3. Each result is written to `--output` plus that file's path relative to `--input`.
+4. Images are resized with Lanczos3 so that the longest side is at most `--max-dimension`. Images already within the limit keep their dimensions.
+5. Format-specific handling:
+   - **JPEG** — re-encoded at `--quality`.
+   - **PNG** — written out, then optimized losslessly by oxipng.
+   - **Everything else** — resized and saved in its original format.
+6. A file that fails to compress is logged as a warning; the rest of the run continues.
 
 ## Limitations
 
-- The tool does not currently support parallel processing, so it may be slow for very large numbers of images.
-- Maximum image dimension is set to 1280 pixels. This can be changed in the source code if needed.
-- Compression quality setting only affects JPEG images. Other formats are only resized if necessary.
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+- `--input` must be a folder. A path to a single file is not supported.
+- `--quality` applies to JPEG only. Other formats are not quality-tuned, merely resized — with the exception of PNG, which additionally gets lossless optimization.
+- Animated GIF and WebP files produce a still image (first frame).
+- Images are never enlarged.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+MIT — see [LICENSE](LICENSE).
 
 ## Acknowledgments
 
-- This project uses the [image](https://github.com/image-rs/image) crate for image processing.
-- Directory traversal is handled by the [walkdir](https://github.com/BurntSushi/walkdir) crate.
-- Command-line argument parsing is done using the [clap](https://github.com/clap-rs/clap) crate.
+Built with the [`image`](https://github.com/image-rs/image), [`walkdir`](https://github.com/BurntSushi/walkdir), [`rayon`](https://github.com/rayon-rs/rayon), [`oxipng`](https://github.com/shssoichiro/oxipng), [`indicatif`](https://github.com/console-rs/indicatif) and [`clap`](https://github.com/clap-rs/clap) crates.

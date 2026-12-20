@@ -21,8 +21,18 @@ use crate::utils;
 /// * `quality` - JPEG compression quality (0-100)
 /// * `max_dimension` - Longest side allowed after resizing
 pub fn process_directory(input_dir: &Path, output_dir: &Path, quality: u8, max_dimension: u32) -> Result<(), Box<dyn std::error::Error>> {
+    // Resolve the output directory once so the walk can skip it. When the
+    // output folder lives inside the input folder, walking into it would
+    // re-compress the tool's own results on every run.
+    let output_root = output_dir.canonicalize().ok();
+
     let entries: Vec<_> = WalkDir::new(input_dir)
         .into_iter()
+        .filter_entry(|entry| {
+            output_root
+                .as_ref()
+                .is_none_or(|out| entry.path().canonicalize().map_or(true, |path| path != *out))
+        })
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().is_file())
         .collect();
@@ -112,13 +122,14 @@ fn compress_image(input_path: &Path, output_path: &Path, quality: u8, max_dimens
     match utils::determine_output_format(output_path) {
         ImageFormat::Jpeg => {
             let mut output_file = std::fs::File::create(output_path)?;
-            resized.write_to(&mut output_file, image::ImageOutputFormat::Jpeg(quality))?;
+            let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut output_file, quality);
+            resized.write_with_encoder(encoder)?;
         },
         ImageFormat::Png => {
             resized.save(output_path)?;
 
             let input = InFile::Path(output_path.to_path_buf());
-            let output = OutFile::Path(Some(output_path.to_path_buf()));
+            let output = OutFile::from_path(output_path.to_path_buf());
 
             oxipng::optimize(&input, &output, &Options::default())?;
         },

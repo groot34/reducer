@@ -57,6 +57,40 @@ pub fn process_directory(input_dir: &Path, output_dir: &Path, quality: u8, max_d
     Ok(())
 }
 
+/// Compress one image file straight into `output_dir`.
+///
+/// This is the drag-and-drop path: the caller passes a single file and the
+/// result keeps the original file name inside the output directory.
+///
+/// # Arguments
+///
+/// * `input_path` - Image file to compress
+/// * `output_dir` - Directory to write the result to
+/// * `quality` - JPEG compression quality (0-100)
+/// * `max_dimension` - Longest side allowed after resizing
+pub fn process_file(input_path: &Path, output_dir: &Path, quality: u8, max_dimension: u32) -> Result<(), Box<dyn std::error::Error>> {
+    let file_name = input_path
+        .file_name()
+        .ok_or("Input path has no file name")?;
+    let output_path = output_dir.join(file_name);
+
+    if let Some(parent) = output_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    match compress_image(input_path, &output_path, quality, max_dimension) {
+        Ok(_) => {
+            info!("Compressed: {}", input_path.display());
+            println!("Compressed: {} -> {}", input_path.display(), output_path.display());
+            Ok(())
+        },
+        Err(e) => {
+            warn!("Failed to compress {}: {}", input_path.display(), e);
+            Err(e)
+        },
+    }
+}
+
 /// Compress a single image.
 ///
 /// The image is resized so its longest side fits within `max_dimension`, then

@@ -3,7 +3,12 @@ use clap::Parser;
 #[derive(Parser)]
 #[clap(version = "1.0", author = "Your Name", about = "Compresses images in a folder")]
 pub struct Args {
-    /// Input directory path
+    /// Image file or directory to compress. Handy for drag-and-drop, and takes
+    /// precedence over --input when both are given.
+    #[clap(value_name = "PATH")]
+    pub path: Option<String>,
+
+    /// Input directory or image file
     #[clap(short, long, default_value = ".")]
     pub input: String,
 
@@ -18,6 +23,13 @@ pub struct Args {
     /// Maximum image dimension
     #[clap(long, default_value = "1280")]
     pub max_dimension: u32,
+}
+
+impl Args {
+    /// The path to read images from, preferring the positional argument.
+    pub fn input_path(&self) -> &str {
+        self.path.as_deref().unwrap_or(&self.input)
+    }
 }
 
 /// Parse the command-line arguments.

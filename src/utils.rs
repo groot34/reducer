@@ -1,21 +1,27 @@
-
 use std::path::Path;
 use image::ImageFormat;
 use std::ffi::OsStr;
 
+/// File extensions this tool knows how to compress, lower-case and without the
+/// leading dot.
+const SUPPORTED_FORMATS: [&str; 10] = [
+    "jpg", "jpeg", "png", "gif", "webp", "tiff", "tga", "bmp", "ico", "hdr",
+];
 
-/**
- * Calculate new dimensions for the image while maintaining aspect ratio
- *
- * # Arguments
- *
- * * `width` - The current width of the image
- * * `height` - The current height of the image
- *
- * # Returns
- *
- * A tuple containing the new width and height
- */
+/// Calculate new dimensions for the image while maintaining aspect ratio.
+///
+/// The longest side is capped at `max_dimension`; images that already fit keep
+/// their original dimensions, so an image is never enlarged.
+///
+/// # Arguments
+///
+/// * `width` - Current width
+/// * `height` - Current height
+/// * `max_dimension` - Longest side allowed
+///
+/// # Returns
+///
+/// A `(width, height)` pair to resize to.
 pub fn calculate_new_dimensions(width: u32, height: u32, max_dimension: u32) -> (u32, u32) {
     if width > height {
         let new_width = width.min(max_dimension);
@@ -28,18 +34,15 @@ pub fn calculate_new_dimensions(width: u32, height: u32, max_dimension: u32) -> 
     }
 }
 
-
-/**
- * Determine the output format based on the file extension
- * 
- * # Arguments
- * 
- * * `output_path` - The path where the output image will be saved
- * 
- * # Returns
- * 
- * The ImageFormat corresponding to the file extension
- */
+/// Determine the output format from the extension of an output path.
+///
+/// # Arguments
+///
+/// * `output_path` - Path the image will be written to
+///
+/// # Returns
+///
+/// The matching `ImageFormat`, defaulting to JPEG for unknown extensions.
 pub fn determine_output_format(output_path: &Path) -> ImageFormat {
     match output_path.extension().and_then(|ext| ext.to_str()) {
         Some("jpg") | Some("jpeg") => ImageFormat::Jpeg,
@@ -55,24 +58,18 @@ pub fn determine_output_format(output_path: &Path) -> ImageFormat {
     }
 }
 
-
-/**
- * Check if the given file extension corresponds to a supported image format
- * 
- * # Arguments
- * 
- * * `extension` - The file extension to check
- * 
- * # Returns
- * 
- * A boolean indicating whether the format is supported
- */
+/// Check whether a file extension belongs to a supported image format.
+///
+/// # Arguments
+///
+/// * `extension` - Extension to test, without the leading dot
+///
+/// # Returns
+///
+/// `true` when the extension is supported, matched case-insensitively.
 pub fn is_supported_format(extension: &OsStr) -> bool {
-    let supported_formats = [
-        "jpg", "jpeg", "png", "gif", "webp", "tiff", "tga", "bmp", "ico", "hdr",
-    ];
     extension
         .to_str()
-        .map(|ext| supported_formats.contains(&ext.to_lowercase().as_str()))
+        .map(|ext| SUPPORTED_FORMATS.contains(&ext.to_ascii_lowercase().as_str()))
         .unwrap_or(false)
 }

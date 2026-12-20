@@ -6,31 +6,25 @@ use std::path::Path;
 use log::{info, error};
 use env_logger::Env;
 
-/**
- * The main function of the image compressor CLI tool.
- * 
- * This function does the following:
- * 1. Parses command-line arguments
- * 2. Checks if the input directory exists
- * 3. Creates the output directory if it doesn't exist
- * 4. Initiates the image compression process
- * 5. Prints a completion message
- */
+/// Entry point for the image compressor CLI.
+///
+/// Parses the command-line arguments, checks that the input path exists,
+/// creates the output directory if needed, and runs the compression pass.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-     env_logger::Builder::from_env(Env::default().default_filter_or("info")).init();
-    let opts = cli::parse_args();
-    
-    let input_dir = Path::new(&opts.input);
-    let output_dir = Path::new(&opts.output);
+    env_logger::Builder::from_env(Env::default().default_filter_or("info")).init();
+    let args = cli::parse_args();
+
+    let input_dir = Path::new(&args.input);
+    let output_dir = Path::new(&args.output);
 
     if !input_dir.exists() {
-         error!("Input directory does not exist: {}", input_dir.display());
+        error!("Input directory does not exist: {}", input_dir.display());
         return Err("Input directory does not exist".into());
     }
 
     std::fs::create_dir_all(output_dir)?;
 
-    compressor::process_directory(input_dir, output_dir, opts.quality, opts.max_dimension)?;
+    compressor::process_directory(input_dir, output_dir, args.quality, args.max_dimension)?;
 
     info!("Compression complete. Compressed images are in: {}", output_dir.display());
     Ok(())

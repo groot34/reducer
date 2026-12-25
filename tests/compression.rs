@@ -5,6 +5,8 @@
 
 use image::{DynamicImage, GenericImageView, Rgb, RgbImage};
 use image_compressor_cli::compressor;
+use image_compressor_cli::error::Error;
+use image_compressor_cli::report::{RunReport, Status};
 use std::fs;
 use std::path::Path;
 use tempfile::tempdir;
@@ -135,7 +137,10 @@ fn process_directory_skips_a_nested_output_folder() {
     compressor::process_directory(&src, &out, 80, 100).unwrap();
     compressor::process_directory(&src, &out, 80, 100).unwrap();
 
-    assert!(out.join("photo.png").exists(), "the image should be compressed");
+    assert!(
+        out.join("photo.png").exists(),
+        "the image should be compressed"
+    );
     let produced = fs::read_dir(&out).unwrap().count();
     assert_eq!(
         produced, 1,
@@ -154,4 +159,78 @@ fn empty_directory_succeeds_without_output() {
 
     let produced = fs::read_dir(&out).map(|d| d.count()).unwrap_or(0);
     assert_eq!(produced, 0, "nothing should be written for an empty input");
+}
+
+#[test]
+fn process_directory_reports_one_outcome_per_image() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("in");
+    let out = dir.path().join("out");
+
+    write_test_image(&src.join("flat.png"), 300, 200);
+    write_test_image(&src.join("nested/deep.jpg"), 300, 200);
+    fs::write(src.join("notes.txt"), b"not an image").unwrap();
+
+    let outcomes = compressor::process_directory(&src, &out, 80, 1280).unwrap();
+
+    assert_eq!(outcomes.len(), 2, "only images should produce outcomes");
+    assert!(outcomes.iter().all(|o| o.status == Status::Ok));
+    assert!(outcomes.iter().all(|o| o.output_bytes.is_some()));
+}
+
+#[test]
+fn process_file_rejects_an_unsupported_extension() {
+    let dir = tempdir().unwrap();
+    let input = dir.path().join("notes.txt");
+    fs::write(&input, b"not an image").unwrap();
+
+    let err = compressor::process_file(&input, &dir.path().join("out"), 80, 1280).unwrap_err();
+
+    assert!(matches!(err, Error::UnsupportedFormat(_)));
+}
+
+#[test]
+fn a_corrupt_image_is_reported_as_a_failure() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("in");
+    fs::create_dir_all(&src).unwrap();
+
+    // The extension is supported, so the file is attempted and must be
+    // reported as a failure rather than silently skipped.
+    fs::write(src.join("broken.png"), b"definitely not a png").unwrap();
+    write_test_image(&src.join("good.png"), 200, 100);
+
+    let outcomes = compressor::process_directory(&src, &dir.path().join("out"), 80, 1280).unwrap();
+
+    let failed = outcomes
+        .iter()
+        .filter(|o| o.status == Status::Failed)
+        .count();
+    let ok = outcomes.iter().filter(|o| o.status == Status::Ok).count();
+    assert_eq!(failed, 1, "the corrupt file should fail");
+    assert_eq!(ok, 1, "the valid file should still be compressed");
+    assert!(outcomes.iter().any(|o| o.error.is_some()));
+}
+
+#[test]
+fn the_run_report_written_to_disk_is_valid_json() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("in");
+    write_test_image(&src.join("photo.png"), 800, 600);
+    let out = dir.path().join("out");
+
+    let outcomes = compressor::process_directory(&src, &out, 80, 200).unwrap();
+    let report = RunReport::new("0.1.0", "in", "out", 80, 200, 7, outcomes);
+
+    let report_path = dir.path().join("report.json");
+    report.write_json(&report_path).unwrap();
+
+    let json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report_path).unwrap()).unwrap();
+
+    assert_eq!(json["files_total"], 1);
+    assert_eq!(json["files_compressed"], 1);
+    assert_eq!(json["quality"], 80);
+    assert!(json["saved_percent"].as_f64().unwrap() > 0.0);
+    assert_eq!(json["files"][0]["status"], "ok");
 }

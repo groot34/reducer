@@ -12,6 +12,9 @@ A command-line tool for compressing and resizing images. Point it at a folder an
 - Re-encodes JPEG at a configurable quality
 - Optimizes PNG losslessly with oxipng
 - Progress bar with elapsed time and ETA
+- Configurable worker-thread count for reproducible, capped-parallelism runs
+- Machine-readable JSON run report (`--report`) with per-file outcomes and aggregate savings
+- Exit code reflects the run: `0` when every image compressed, `1` on any failure
 - Supported formats: JPEG, PNG, GIF, WebP, TIFF, TGA, BMP, ICO, HDR
 
 ## Requirements
@@ -52,6 +55,8 @@ image_compressor_cli [OPTIONS] [PATH]
 | `-o`, `--output <PATH>` | your Desktop | Folder to write results to; created if missing |
 | `-q`, `--quality <0-100>` | `85` | JPEG quality. No effect on other formats |
 | `--max-dimension <PIXELS>` | `1280` | Maximum length of the longest side |
+| `--threads <N>` | number of CPU cores | Worker threads used for compression |
+| `--report <FILE>` | *(none)* | Write a JSON summary of the run to this file |
 | `-h`, `--help` | | Print help |
 | `-V`, `--version` | | Print version |
 
@@ -79,16 +84,53 @@ With no options at all, the current folder is compressed onto your Desktop:
 image_compressor_cli
 ```
 
+Cap the run to four threads and write a JSON report for the build pipeline to read:
+
+```powershell
+.\target\release\image_compressor_cli.exe --input "C:\Users\me\Pictures" --threads 4 --report report.json
+```
+
+`report.json` records every file and the totals:
+
+```json
+{
+  "version": "0.1.0",
+  "input": "C:\\Users\\me\\Pictures",
+  "output": "C:\\Users\\me\\Desktop",
+  "quality": 85,
+  "max_dimension": 1280,
+  "elapsed_ms": 2960,
+  "files_total": 14,
+  "files_compressed": 14,
+  "files_failed": 0,
+  "bytes_in": 12718342,
+  "bytes_out": 1163943,
+  "saved_percent": 90.85,
+  "files": [
+    {
+      "input": "C:\\Users\\me\\Pictures\\holiday.jpg",
+      "output": "C:\\Users\\me\\Desktop\\holiday.jpg",
+      "input_bytes": 2048576,
+      "output_bytes": 193120,
+      "status": "ok",
+      "error": null
+    }
+  ]
+}
+```
+
 ## Testing
 
 ```
 cargo test
 ```
 
-The suite has **21 tests**:
+The suite has **37 tests**:
 
-- **Unit tests** (14) cover the resize math (landscape, portrait, square, never-enlarge), format detection for all 10 extensions, and CLI argument parsing / precedence.
-- **Integration tests** (7, in `tests/compression.rs`) build real images in a temp directory and exercise both entry points end to end — single-file compression, folder-tree mirroring, size reduction, the JPEG quality path, skipping non-image files, and empty-folder handling.
+- **Unit tests** (25) cover the resize math (landscape, portrait, square, never-enlarge), format detection for all 10 extensions, CLI argument parsing / precedence / validation, the typed error type, and the run-report aggregation and JSON shape.
+- **Integration tests** (12, in `tests/compression.rs`) build real images in a temp directory and exercise both entry points end to end — single-file compression, folder-tree mirroring, size reduction, the JPEG quality path, skipping non-image files, skipping a nested output folder, empty-folder handling, one outcome per image, rejecting unsupported extensions, reporting a corrupt image as a failure, and validating the JSON report on disk.
+
+A GitHub Actions workflow (`.github/workflows/ci.yml`) runs `cargo fmt --check`, `cargo clippy --all-targets --all-features`, `cargo test --all`, and a release build on every push, with warnings treated as errors.
 
 ## How it works
 
@@ -100,7 +142,12 @@ The suite has **21 tests**:
    - **JPEG** — re-encoded at `--quality`.
    - **PNG** — written out, then optimized losslessly by oxipng.
    - **Everything else** — resized and saved in its original format.
-6. A file that fails to compress is logged as a warning; the rest of the run continues.
+6. A file that fails to compress is recorded as a failed outcome; the rest of the run continues.
+7. When every file has been handled, the aggregate report is optionally written to `--report`, and the process exits `0` if nothing failed or `1` otherwise.
+
+## Error handling
+
+Failures are modelled with a single crate-wide `Error` enum (`src/error.rs`), built on `thiserror`. Each variant names the offending path and keeps its underlying cause, so an error printed with `{e}` also reports the source chain. This keeps the compression engine free of `unwrap` on fallible I/O and gives the binary one place to decide the exit code.
 
 ## Limitations
 
@@ -115,4 +162,4 @@ MIT — see [LICENSE](LICENSE).
 
 ## Acknowledgments
 
-Built with the [`image`](https://github.com/image-rs/image), [`walkdir`](https://github.com/BurntSushi/walkdir), [`rayon`](https://github.com/rayon-rs/rayon), [`oxipng`](https://github.com/shssoichiro/oxipng), [`indicatif`](https://github.com/console-rs/indicatif) and [`clap`](https://github.com/clap-rs/clap) crates.
+Built with the [`image`](https://github.com/image-rs/image), [`walkdir`](https://github.com/BurntSushi/walkdir), [`rayon`](https://github.com/rayon-rs/rayon), [`oxipng`](https://github.com/shssoichiro/oxipng), [`indicatif`](https://github.com/console-rs/indicatif), [`clap`](https://github.com/clap-rs/clap), [`thiserror`](https://github.com/dtolnay/thiserror), [`serde`](https://github.com/serde-rs/serde) and [`serde_json`](https://github.com/serde-rs/json) crates.

@@ -1,6 +1,6 @@
-use std::path::Path;
 use image::ImageFormat;
 use std::ffi::OsStr;
+use std::path::Path;
 
 /// File extensions this tool knows how to compress, lower-case and without the
 /// leading dot.
@@ -127,20 +127,36 @@ mod tests {
         ];
 
         for (name, expected) in cases {
-            assert_eq!(determine_output_format(&PathBuf::from(name)), expected, "{name}");
+            assert_eq!(
+                determine_output_format(&PathBuf::from(name)),
+                expected,
+                "{name}"
+            );
         }
     }
 
     #[test]
     fn format_detection_is_case_insensitive() {
-        assert_eq!(determine_output_format(&PathBuf::from("photo.PNG")), ImageFormat::Png);
-        assert_eq!(determine_output_format(&PathBuf::from("photo.JPG")), ImageFormat::Jpeg);
+        assert_eq!(
+            determine_output_format(&PathBuf::from("photo.PNG")),
+            ImageFormat::Png
+        );
+        assert_eq!(
+            determine_output_format(&PathBuf::from("photo.JPG")),
+            ImageFormat::Jpeg
+        );
     }
 
     #[test]
     fn unknown_extension_defaults_to_jpeg() {
-        assert_eq!(determine_output_format(&PathBuf::from("archive.zip")), ImageFormat::Jpeg);
-        assert_eq!(determine_output_format(&PathBuf::from("no_extension")), ImageFormat::Jpeg);
+        assert_eq!(
+            determine_output_format(&PathBuf::from("archive.zip")),
+            ImageFormat::Jpeg
+        );
+        assert_eq!(
+            determine_output_format(&PathBuf::from("no_extension")),
+            ImageFormat::Jpeg
+        );
     }
 
     #[test]
